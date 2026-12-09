@@ -138,7 +138,7 @@
   body { background:linear-gradient(180deg, #120d30 0%, #241b58 60%, #3a2c78 100%); background-attachment:fixed; }
   h1, h2, .sala-num, .guia .quien, .btn, nav button, #btn-idioma, header .marca, .dato b {
     font-family:'Fredoka', 'Nunito', system-ui, sans-serif; }
-  header { background:#1a1440; border-bottom:3px solid var(--tinta); box-shadow:0 3px 0 #3a2c78; backdrop-filter:none; }
+  header { background:#1a1440; border-bottom:3px solid var(--tinta); box-shadow:0 3px 0 #3a2c78; -webkit-backdrop-filter:none; backdrop-filter:none; }
   header .marca { font-weight:600; font-size:18px; color:var(--amarillo); letter-spacing:.5px; }
   nav button { color:var(--suave); font-weight:600; border:3px solid transparent; border-radius:999px; }
   nav button.activo, nav button:hover { color:var(--tinta); background:var(--amarillo); border-color:var(--tinta); }
@@ -319,7 +319,8 @@
   @keyframes entraDer { from { opacity:0; transform:translateX(60px); } to { opacity:1; transform:none; } }
   @keyframes entraIzq { from { opacity:0; transform:translateX(-60px); } to { opacity:1; transform:none; } }
   #sala { overflow-x:hidden; }
-  #aladin { opacity:0; transition:opacity 1.8s ease; filter:brightness(.85); background:#000; }
+  #aladin { opacity:0; transition:opacity 1.8s ease; background:#000; }
+  #aladin::after { content:''; position:absolute; inset:0; background:rgba(0,0,0,.15); pointer-events:none; z-index:1; }
   #planetario.cielo-listo #aladin { opacity:1; }
   #cargando-cielo { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:5; display:flex; flex-direction:column;
     align-items:center; gap:12px; color:var(--suave); font:600 15px 'Fredoka', sans-serif; transition:opacity 1s ease; pointer-events:none; }
@@ -418,7 +419,7 @@
 function mostrarError(t) {
   const txt = String(t);
   // Fallas de red de servidores de respaldo: no se muestran (la pagina ya usa otro servidor)
-  if (/Failed to fetch|HiPS|NetworkError|Load failed/i.test(txt)) { console.warn(txt); return; }
+  if (!/^Aladin no inicio/.test(txt) && /Failed to fetch|HiPS|NetworkError|Load failed/i.test(txt)) { console.warn(txt); return; }
   const e = document.getElementById('errores'); if (!e) return;
   if (e.childElementCount >= 3) return;
   e.style.display = 'block';
@@ -918,8 +919,15 @@ async function elegirCielo() {
 }
 const CENTRO_GALAXIA = [266.405, -28.936];
 function revelarCielo() { document.getElementById('planetario').classList.add('cielo-listo'); }
+function soportaWebGL2() {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; }
+}
+const AVISO_NAVEGADOR = 'Tu navegador no puede mostrar el planetario. En Mac, actualiza Safari (versión 15 o más nueva) o abre la página en Chrome o Firefox.';
 function iniciarPlanetario(cb) {
   if (listo) { revelarCielo(); if (cb) cb(); return; }
+  if (!soportaWebGL2()) { mostrarError(AVISO_NAVEGADOR); revelarCielo(); return; }
+  clearTimeout(iniciarPlanetario.espera);
+  iniciarPlanetario.espera = setTimeout(() => { if (!listo) { mostrarError(AVISO_NAVEGADOR); revelarCielo(); } }, 20000);
   let cielo = null;
   cargarAladin().then(() => A.init).then(() => elegirCielo()).then((url) => {
     cielo = url;
@@ -941,8 +949,8 @@ function iniciarPlanetario(cb) {
     listo = true;
     setTimeout(revelarCielo, 1400);   // dar tiempo a que carguen las primeras imagenes
     if (cb) cb();
-    } catch (err) { mostrarError(err.message || err); }
-  }).catch(err => mostrarError('Aladin no inicio: ' + (err.message || err)));
+    } catch (err) { mostrarError(err.message || err); revelarCielo(); }
+  }).catch(err => { mostrarError('Aladin no inicio: ' + (err.message || err)); revelarCielo(); });
 }
 function volarA(ra, dec, fov) {
   if (typeof aladin.animateToRaDec === 'function') aladin.animateToRaDec(ra, dec, 2.5);
