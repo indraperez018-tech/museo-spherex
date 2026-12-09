@@ -1,0 +1,45 @@
+# Mantiene despierto el Laboratorio (Streamlit Community Cloud).
+# Streamlit duerme las apps gratuitas tras ~12 horas sin visitas; esto lo visita cada 8 horas
+# y, si está dormido, presiona el botón para despertarlo.
+name: Mantener despierto el laboratorio
+
+on:
+  schedule:
+    - cron: "17 */8 * * *"
+  workflow_dispatch:
+
+jobs:
+  despertar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar navegador
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Visitar y despertar la app
+        env:
+          APP_URL: https://planetx-spherex-lc34zndttbbuknhhdfnhaq.streamlit.app/
+        run: |
+          python - <<'PY'
+          import os, re
+          from playwright.sync_api import sync_playwright
+          url = os.environ["APP_URL"]
+          with sync_playwright() as p:
+              b = p.chromium.launch()
+              pg = b.new_page()
+              pg.goto(url, wait_until="domcontentloaded", timeout=120000)
+              pg.wait_for_timeout(8000)
+              boton = pg.get_by_role("button", name=re.compile("get this app back up", re.I))
+              if boton.count() > 0:
+                  print("La app estaba dormida: despertando...")
+                  boton.first.click()
+                  pg.wait_for_timeout(90000)
+              else:
+                  print("La app ya estaba despierta.")
+                  pg.wait_for_timeout(20000)
+              b.close()
+          PY
